@@ -1,0 +1,1 @@
+{"description":"NexaAuth — offline 2FA authenticator (TOTP, RFC 6238). Web + Capacitor Android.","devDependencies":{"@capacitor/android":"^6.0.0","@capacitor/cli":"^6.0.0","@capacitor/core":"^6.0.0"},"name":"nexaauth","private":true,"scripts":{"sync":"npx cap sync android","test":"node tests/totp-test.js"},"version":"1.0.0"}

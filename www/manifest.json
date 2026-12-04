@@ -1,0 +1,1 @@
+{"background_color":"#050807","description":"NexaAuth — offline 2FA authenticator. 6-digit TOTP codes every 30 seconds, secrets stay on your device.","display":"standalone","icons":[{"purpose":"any","sizes":"512x512","src":"icon.svg","type":"image/svg+xml"}],"name":"NexaAuth","short_name":"NexaAuth","start_url":"index.html","theme_color":"#050807"}

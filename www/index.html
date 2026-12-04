@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#050807">
+<title>NexaAuth — 2FA Authenticator</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">◆ NexaAuth</div>
+    <div class="top-actions">
+      <button id="lockBtn" class="icon-btn" title="Lock">🔒</button>
+      <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
+    </div>
+  </header>
+
+  <!-- PIN lock screen -->
+  <section id="lockScreen" class="lock-screen hidden">
+    <div class="lock-card">
+      <div class="lock-logo">◆</div>
+      <h1>NexaAuth</h1>
+      <p>Enter your PIN to unlock</p>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+      <button id="unlockBtn" class="btn primary">Unlock</button>
+      <p id="pinError" class="error hidden">Wrong PIN. Try again.</p>
+    </div>
+  </section>
+
+  <!-- Main screen -->
+  <main id="mainScreen">
+    <div class="timebar">
+      <svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="15.5" class="ring-bg"/><circle id="ringFg" cx="18" cy="18" r="15.5" class="ring-fg"/></svg>
+      <span id="countdown">30s</span>
+      <span class="timebar-label">until codes refresh</span>
+    </div>
+
+    <div id="emptyState" class="empty hidden">
+      <div class="empty-icon">🔐</div>
+      <h2>No accounts yet</h2>
+      <p>Add your first account to start getting 6-digit codes. Your secrets never leave this device.</p>
+      <button class="btn primary" onclick="showAddSheet()">+ Add your first account</button>
+      <button class="btn ghost" id="addTestBtn">Add clearly-labelled test account</button>
+    </div>
+
+    <ul id="accountList" class="accounts"></ul>
+
+    <div class="actions">
+      <button class="btn primary" onclick="showAddSheet()">+ Add account</button>
+    </div>
+
+    <section class="about">
+      <h3>How it works</h3>
+      <p>NexaAuth generates 6-digit codes that change every 30 seconds (TOTP, RFC 6238, SHA-1). Codes are made on this device, offline — nothing is sent to any server.</p>
+      <h3>Stay safe</h3>
+      <ul>
+        <li>Never share a code or a secret key with anyone — not even support staff.</li>
+        <li>Keep an encrypted backup: Settings → Export backup.</li>
+        <li>If you lose this device, use the service's recovery codes to sign in.</li>
+      </ul>
+    </section>
+
+    <footer class="credit">
+      <strong>Credit</strong><br>
+      Made by Nayon Ahamed (NayonCodeX)<br>
+      GitHub: <a href="https://github.com/NayonCodeX">github.com/NayonCodeX</a><br>
+      Facebook: Nayon Ahamed
+    </footer>
+  </main>
+
+  <!-- Add account sheet -->
+  <div id="addSheet" class="sheet hidden">
+    <div class="sheet-card">
+      <h2>Add account</h2>
+      <div class="tabs">
+        <button class="tab active" data-tab="qr">Scan QR code</button>
+        <button class="tab" data-tab="manual">Enter manually</button>
+      </div>
+      <div id="tabQr" class="tab-panel">
+        <div id="qrReader"></div>
+        <button id="startScanBtn" class="btn primary">Start camera scan</button>
+        <button id="stopScanBtn" class="btn ghost hidden">Stop scan</button>
+        <p class="hint">Point the camera at the QR code shown by the service (Google, GitHub, Binance…). If the camera is not available, use manual entry.</p>
+      </div>
+      <div id="tabManual" class="tab-panel hidden">
+        <label>Issuer / service <input id="mIssuer" placeholder="e.g. GitHub"></label>
+        <label>Account name <input id="mAccount" placeholder="e.g. your username"></label>
+        <label>Secret key <input id="mSecret" placeholder="Base32 secret" autocomplete="off" spellcheck="false"></label>
+        <div class="row">
+          <button id="genSecretBtn" class="btn ghost">Generate a secret</button>
+          <button id="pasteUriBtn" class="btn ghost">Paste otpauth:// URI</button>
+        </div>
+        <p id="manualError" class="error hidden"></p>
+        <button id="saveManualBtn" class="btn primary">Save account</button>
+      </div>
+      <button class="btn ghost" onclick="hideAddSheet()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Settings sheet -->
+  <div id="settingsSheet" class="sheet hidden">
+    <div class="sheet-card">
+      <h2>Settings</h2>
+      <label>Set / change PIN (4–8 digits)
+        <input id="newPin" type="password" inputmode="numeric" maxlength="8" placeholder="New PIN" autocomplete="off">
+      </label>
+      <button id="savePinBtn" class="btn primary">Save PIN</button>
+      <button id="removePinBtn" class="btn ghost">Remove PIN lock</button>
+      <hr>
+      <h3>Encrypted backup</h3>
+      <label>Backup password <input id="backupPw" type="password" placeholder="Password for the backup file" autocomplete="off"></label>
+      <div class="row">
+        <button id="exportBtn" class="btn primary">Export backup</button>
+        <button id="importBtn" class="btn ghost">Import backup</button>
+      </div>
+      <input id="importFile" type="file" accept=".json,application/json" class="hidden">
+      <p id="backupMsg" class="hint"></p>
+      <hr>
+      <p class="hint">Version 1.0.0 · TOTP RFC 6238 · SHA-1 · 30s · 6 digits · Offline only.</p>
+      <button class="btn ghost" onclick="hideSettings()">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script src="app.js"></script>
+<script>
+/* ---- NexaAuth UI wiring (uses the engine in app.js) ---- */
+let unlocked = !hasPin();
+let scanner = null;
+const $ = id => document.getElementById(id);
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2500);
+}
+function showLock() {
+  if (!hasPin()) { $('lockScreen').classList.add('hidden'); $('mainScreen').classList.remove('hidden'); return; }
+  unlocked = false;
+  $('lockScreen').classList.remove('hidden'); $('mainScreen').classList.add('hidden');
+  $('pinInput').value = ''; $('pinInput').focus();
+}
+async function tryUnlock() {
+  if (await checkPin($('pinInput').value)) {
+    unlocked = true;
+    $('lockScreen').classList.add('hidden'); $('mainScreen').classList.remove('hidden');
+    render();
+  } else { $('pinError').classList.remove('hidden'); }
+}
+$('unlockBtn').onclick = tryUnlock;
+$('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+$('lockBtn').onclick = () => { if (hasPin()) showLock(); else toast('No PIN set. Set one in Settings.'); };
+$('settingsBtn').onclick = () => $('settingsSheet').classList.remove('hidden');
+function hideSettings() { $('settingsSheet').classList.add('hidden'); }
+function showAddSheet() { $('addSheet').classList.remove('hidden'); }
+function hideAddSheet() { stopScan(); $('addSheet').classList.add('hidden'); }
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  $('tabQr').classList.toggle('hidden', t.dataset.tab !== 'qr');
+  $('tabManual').classList.toggle('hidden', t.dataset.tab !== 'manual');
+  if (t.dataset.tab !== 'qr') stopScan();
+});
+
+async function startScan() {
+  if (typeof Html5Qrcode === 'undefined') { toast('QR scanner library did not load. Use manual entry.'); return; }
+  try {
+    scanner = new Html5Qrcode('qrReader');
+    await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 },
+      async text => { try { const acc = parseOtpAuthUri(text); addAccount(acc); stopScan(); hideAddSheet(); render(); toast('Account added: ' + acc.issuer); }
+        catch (e) { toast('That QR code is not a TOTP setup code.'); } },
+      () => {});
+    $('startScanBtn').classList.add('hidden'); $('stopScanBtn').classList.remove('hidden');
+  } catch (e) { toast('Camera not available. Use manual entry.'); }
+}
+async function stopScan() {
+  if (scanner) { try { await scanner.stop(); await scanner.clear(); } catch (e) {} scanner = null; }
+  $('startScanBtn').classList.remove('hidden'); $('stopScanBtn').classList.add('hidden');
+}
+$('startScanBtn').onclick = startScan;
+$('stopScanBtn').onclick = stopScan;
+
+$('genSecretBtn').onclick = () => { $('mSecret').value = randomSecret(); };
+$('pasteUriBtn').onclick = async () => {
+  try { const text = await navigator.clipboard.readText(); const acc = parseOtpAuthUri(text);
+    $('mIssuer').value = acc.issuer; $('mAccount').value = acc.account; $('mSecret').value = acc.secret; $('manualError').classList.add('hidden');
+  } catch (e) { $('manualError').textContent = 'Clipboard has no otpauth:// URI.'; $('manualError').classList.remove('hidden'); }
+};
+$('saveManualBtn').onclick = () => {
+  const issuer = $('mIssuer').value.trim(), account = $('mAccount').value.trim(), secret = $('mSecret').value.trim();
+  try {
+    if (!account) throw new Error('Enter an account name.');
+    base32Decode(secret);
+    addAccount({ issuer: issuer || 'Account', account, secret: secret.toUpperCase() });
+    $('mIssuer').value = $('mAccount').value = $('mSecret').value = '';
+    hideAddSheet(); render(); toast('Account added.');
+  } catch (e) { $('manualError').textContent = e.message; $('manualError').classList.remove('hidden'); }
+};
+
+$('addTestBtn').onclick = () => {
+  addAccount({ issuer: 'TEST ONLY', account: 'Demo — do not use for a real account', secret: TEST_SECRET });
+  render(); toast('Test account added (labelled TEST ONLY).');
+};
+
+$('savePinBtn').onclick = async () => {
+  try { await setPin($('newPin').value); $('newPin').value = ''; toast('PIN saved.'); }
+  catch (e) { toast(e.message); }
+};
+$('removePinBtn').onclick = () => { clearPin(); toast('PIN lock removed.'); };
+$('exportBtn').onclick = async () => {
+  const pw = $('backupPw').value;
+  if (pw.length < 4) { $('backupMsg').textContent = 'Use a backup password of at least 4 characters.'; return; }
+  try {
+    const text = await exportBackup(pw);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = 'nexaauth-backup.json'; a.click();
+    $('backupMsg').textContent = 'Backup downloaded. Keep it safe — it can restore your accounts.';
+  } catch (e) { $('backupMsg').textContent = 'Export failed: ' + e.message; }
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  const pw = $('backupPw').value;
+  try { const n = await importBackup(await file.text(), pw); $('backupMsg').textContent = 'Imported ' + n + ' account(s).'; render(); }
+  catch (err) { $('backupMsg').textContent = 'Import failed: ' + err.message; }
+  e.target.value = '';
+};
+
+async function render() {
+  const list = loadAccounts();
+  $('emptyState').classList.toggle('hidden', list.length > 0);
+  const ul = $('accountList'); ul.innerHTML = '';
+  const now = Math.floor(Date.now() / 1000);
+  for (const acc of list) {
+    const code = await totp(acc.secret, now, acc.digits || 6, acc.period || 30);
+    const li = document.createElement('li');
+    li.className = 'account';
+    li.innerHTML = `<div class="acc-info"><div class="acc-issuer"></div><div class="acc-name"></div>
+      <div class="acc-code">${code.slice(0, 3)} ${code.slice(3)}</div></div>
+      <button class="copy-btn">Copy</button>
+      <button class="del-btn" title="Delete">✕</button>`;
+    li.querySelector('.acc-issuer').textContent = acc.issuer;
+    li.querySelector('.acc-name').textContent = acc.account;
+    li.querySelector('.copy-btn').onclick = async () => {
+      try { await navigator.clipboard.writeText(code); toast('Code copied.'); }
+      catch (e) { toast('Code: ' + code); }
+    };
+    li.querySelector('.del-btn').onclick = () => {
+      if (confirm('Delete ' + acc.issuer + ' — ' + acc.account + '?')) { deleteAccount(acc.id); render(); }
+    };
+    li.onclick = e => { if (!e.target.closest('button')) li.querySelector('.copy-btn').click(); };
+    ul.appendChild(li);
+  }
+  tick();
+}
+function tick() {
+  const now = Math.floor(Date.now() / 1000);
+  const rem = secondsRemaining(now);
+  $('countdown').textContent = rem + 's';
+  $('ringFg').style.strokeDashoffset = (97.4 * (1 - rem / 30)).toFixed(1);
+  if (rem === 30 || rem === 29) render();
+}
+setInterval(() => { if (unlocked) tick(); }, 1000);
+if (hasPin()) showLock(); else { unlocked = true; render(); }
+</script>
+</body>
+</html>
