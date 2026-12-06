@@ -39,5 +39,5 @@ A signed release APK needs **your own keystore**. Create it in Android Studio vi
 - **Minimum Android:** API 26 (Android 8.0)
 - **Target / compile SDK:** 34
 - **Version:** 1.0.0 (`versionCode 1`)
-- **Permissions:** Internet (QR-scanner library CDN only), Camera (QR scanning)
+- **Permissions:** Camera (QR scanning) only — no Internet permission. The QR-scanner library is bundled in the app, so everything works fully offline.
 - **Launcher icon:** adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml`, diamond mark)
