@@ -30,16 +30,22 @@ body { margin: 0; background: var(--bg); color: var(--text);
 .ring-fg { fill: none; stroke: var(--green); stroke-width: 3; stroke-linecap: round;
   stroke-dasharray: 97.4; stroke-dashoffset: 0; }
 #countdown { font-size: 20px; font-weight: 800; color: var(--text); }
-.accounts { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+.accounts { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .account { display: flex; align-items: center; gap: 12px; background: var(--surface);
-  border: 1px solid var(--border); border-radius: 14px; padding: 14px; cursor: pointer; }
+  border: 1px solid var(--border); border-radius: 14px; padding: 14px; cursor: pointer; min-width: 0; }
 .acc-info { flex: 1; min-width: 0; }
 .acc-issuer { font-size: 13px; color: var(--cyan); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
 .acc-name { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 30px; font-weight: 800; letter-spacing: 4px; color: var(--green); margin-top: 4px; }
+@media (max-width: 420px) {
+  .acc-code { font-size: 26px; letter-spacing: 2px; }
+  .copy-btn { padding: 10px 9px; }
+  .account { gap: 8px; padding: 12px; }
+}
 .copy-btn { background: var(--surface2); color: var(--green); border: 1px solid var(--border);
   border-radius: 10px; padding: 10px 12px; font-weight: 700; cursor: pointer; }
+.edit-btn { background: transparent; color: var(--cyan); border: none; font-size: 16px; cursor: pointer; padding: 8px 4px; }
 .del-btn { background: transparent; color: var(--red); border: none; font-size: 16px; cursor: pointer; }
 .empty { text-align: center; padding: 48px 16px; border: 1px dashed var(--border); border-radius: 16px; margin: 16px 0; }
 .empty-icon { font-size: 44px; }

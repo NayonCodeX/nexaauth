@@ -1,39 +1,33 @@
-/* NexaAuth service worker — offline installability for the web app.
-   Caches ONLY the static app shell (HTML/CSS/JS/manifest/icon).
-   Your TOTP secrets live in localStorage on the device and are NEVER
-   put in this cache, never sent anywhere, and never touched here. */
-var CACHE = 'nexaauth-v1';
-var FILES = ['index.html', 'app.js', 'style.css', 'manifest.json', 'icon.svg'];
+/* NexaAuth service worker — caches the app shell so the PWA works
+ * offline and can be installed ("Add to Home Screen").
+ * Icon PNGs are cached at runtime on first fetch (not precached here). */
+const CACHE = 'nexaauth-v1';
+const SHELL = ['index.html', 'app.js', 'style.css', 'manifest.json', 'icon.svg', 'html5-qrcode.min.js'];
 
-self.addEventListener('install', function (event) {
+self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) { return cache.addAll(FILES); }).catch(function () {})
+    caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
-self.addEventListener('activate', function (event) {
+self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
-    })
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-self.addEventListener('fetch', function (event) {
+self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  var url = new URL(event.request.url);
-  // Only handle same-origin shell files; the QR-scanner CDN and any
-  // other cross-origin request always go to the network untouched.
-  if (url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then(function (cached) {
-      return cached || fetch(event.request).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); }).catch(function () {});
+    caches.match(event.request).then(hit => {
+      if (hit) return hit;
+      return fetch(event.request).then(res => {
+        const copy = res.clone();
+        caches.open(CACHE).then(cache => cache.put(event.request, copy));
         return res;
-      }).catch(function () { return caches.match('index.html'); });
+      }).catch(() => caches.match('index.html'));
     })
   );
 });
