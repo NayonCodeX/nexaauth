@@ -6,8 +6,9 @@
 <meta name="theme-color" content="#050807">
 <title>NexaAuth — 2FA Authenticator</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="stylesheet" href="style.css">
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="html5-qrcode.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -68,7 +69,7 @@
       <strong>Credit</strong><br>
       Made by Nayon Ahamed (NayonCodeX)<br>
       GitHub: <a href="https://github.com/NayonCodeX">github.com/NayonCodeX</a><br>
-      Facebook: Nayon Ahamed
+      Facebook: <a href="https://www.facebook.com/NayonAhamedOfficial">Nayon Ahamed</a>
     </footer>
   </main>
 
@@ -125,6 +126,20 @@
     </div>
   </div>
 
+  <!-- Edit account sheet -->
+  <div id="editSheet" class="sheet hidden">
+    <div class="sheet-card">
+      <h2>Edit account</h2>
+      <label>Issuer / service <input id="eIssuer" placeholder="e.g. GitHub"></label>
+      <label>Account name <input id="eAccount" placeholder="e.g. your username"></label>
+      <p class="hint">Only the service and account name can be changed. The secret key stays the same — to change it, delete the account and add it again.</p>
+      <div class="row">
+        <button id="saveEditBtn" class="btn primary">Save changes</button>
+        <button class="btn ghost" onclick="hideEdit()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 </div>
 <script src="app.js"></script>
@@ -133,6 +148,11 @@
 let unlocked = !hasPin();
 let scanner = null;
 const $ = id => document.getElementById(id);
+
+/* PWA: register the service worker (works on https / installed app; harmless on file://). */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
@@ -243,10 +263,12 @@ async function render() {
     li.className = 'account';
     li.innerHTML = `<div class="acc-info"><div class="acc-issuer"></div><div class="acc-name"></div>
       <div class="acc-code">${code.slice(0, 3)} ${code.slice(3)}</div></div>
+      <button class="edit-btn" title="Edit">✎</button>
       <button class="copy-btn">Copy</button>
       <button class="del-btn" title="Delete">✕</button>`;
     li.querySelector('.acc-issuer').textContent = acc.issuer;
     li.querySelector('.acc-name').textContent = acc.account;
+    li.querySelector('.edit-btn').onclick = () => openEdit(acc);
     li.querySelector('.copy-btn').onclick = async () => {
       try { await navigator.clipboard.writeText(code); toast('Code copied.'); }
       catch (e) { toast('Code: ' + code); }
@@ -257,17 +279,54 @@ async function render() {
     li.onclick = e => { if (!e.target.closest('button')) li.querySelector('.copy-btn').click(); };
     ul.appendChild(li);
   }
-  tick();
+  updateCountdown();
+  lastCounter = Math.floor(Date.now() / 1000 / 30);
 }
-function tick() {
+/* Countdown display. Kept separate from render() so the 1-second ticker
+ * never calls render() recursively (that used to overflow the stack
+ * whenever a render landed on second 29/30 of the 30-second window). */
+let lastCounter = -1;
+function updateCountdown() {
   const now = Math.floor(Date.now() / 1000);
   const rem = secondsRemaining(now);
   $('countdown').textContent = rem + 's';
   $('ringFg').style.strokeDashoffset = (97.4 * (1 - rem / 30)).toFixed(1);
-  if (rem === 30 || rem === 29) render();
+  return now;
+}
+function tick() {
+  const now = updateCountdown();
+  const counter = Math.floor(now / 30);
+  if (counter !== lastCounter) { lastCounter = counter; render(); }
 }
 setInterval(() => { if (unlocked) tick(); }, 1000);
+
+/* Edit account (rename issuer / account name; secret stays unchanged). */
+let editingId = null;
+function openEdit(acc) {
+  editingId = acc.id;
+  $('eIssuer').value = acc.issuer;
+  $('eAccount').value = acc.account;
+  $('editSheet').classList.remove('hidden');
+}
+function hideEdit() { $('editSheet').classList.add('hidden'); editingId = null; }
+$('saveEditBtn').onclick = () => {
+  const issuer = $('eIssuer').value.trim(), account = $('eAccount').value.trim();
+  if (!account) { toast('Enter an account name.'); return; }
+  updateAccount(editingId, { issuer: issuer || 'Account', account });
+  hideEdit(); render(); toast('Account updated.');
+};
+
 if (hasPin()) showLock(); else { unlocked = true; render(); }
+</script>
+<script>
+// PWA: register the service worker so the web app can be installed
+// ("Add to Home Screen") and opened offline. Fails silently on plain
+// http/file — the app still works normally without it.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
 </script>
 </body>
 </html>
