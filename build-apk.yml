@@ -1,0 +1,93 @@
+# NexaAuth — build debug APK on GitHub Actions
+# Runs on every v* tag push (e.g. v1.0.0) and on manual dispatch.
+# Builds the debug APK on GitHub's cloud runners (this repo's VM cannot
+# build Android — Gradle daemon loopback is blocked there) and attaches
+# the APK to a GitHub Release for that tag, so anyone can download and
+# install it directly. Debug builds need no keystore; NEVER add one here.
+# Release builds with signing are a separate, user-owned step.
+name: Build debug APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync Capacitor Android assets
+        run: npx cap sync android
+
+      # This repo has no Gradle wrapper checked in (gradlew was never
+      # generated), so use the setup-gradle action and run Gradle directly.
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        working-directory: android
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Create Release with APK
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          name: NexaAuth ${{ github.ref_name }}
+          body: |
+            ## NexaAuth ${{ github.ref_name }} — offline 2FA authenticator
+
+            Free, offline TOTP authenticator. 6-digit codes every 30 seconds (RFC 6238, SHA-1). Secrets never leave your device — no server, no account, no tracking.
+
+            ### Install (Android)
+            1. Download **app-debug.apk** below.
+            2. Open it on your phone and tap Install (allow "Install unknown apps" for your browser if asked).
+            3. Open NexaAuth, tap **+ Add account**, and scan the QR code from your service (GitHub, Google, Binance…) or enter the secret manually.
+
+            ### Or use the web app (PWA)
+            - Open the live site and use "Add to Home Screen" to install it — it works fully offline after that.
+            - Or download the source ZIP below and open `www/index.html` in any browser.
+
+            ### Features
+            - Correct TOTP (RFC 6238, verified against all test vectors)
+            - QR scan (camera) or manual secret entry, plus paste `otpauth://` URI
+            - Edit / delete accounts, tap a code to copy
+            - 4–8 digit PIN lock (SHA-256, stored on device only)
+            - Encrypted backup: AES-256-GCM + PBKDF2 (100,000 iterations)
+            - Fully offline — QR scanner library is bundled, no CDN needed
+
+            **Made by Nayon Ahamed (NayonCodeX)** — https://github.com/NayonCodeX
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
