@@ -27,4 +27,10 @@ android {
 
 dependencies {
     implementation project(':capacitor-android')
+    // AppCompat is declared "implementation" (not "api") inside the
+    // Capacitor library, so it is NOT visible to this app module at compile
+    // time. MainActivity extends BridgeActivity (which extends
+    // AppCompatActivity), so the app must declare it directly — otherwise
+    // the build fails with "class file for AppCompatActivity not found".
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
 }
